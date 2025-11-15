@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notiq - AI Meeting Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-teal': '#2dd4bf', // Tailwind teal-400
+                        'bg-dark': '#111827',     // Tailwind gray-900
+                        'card-dark': '#1f2937',   // Tailwind gray-800
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        /* Custom scrollbar for aesthetics */
+        .transcript-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .transcript-container::-webkit-scrollbar-track {
+            background: #1f2937;
+            border-radius: 10px;
+        }
+        .transcript-container::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 10px;
+        }
+        /* Style for live transcription lines */
+        .transcript-line {
+            opacity: 1;
+            transition: opacity 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-bg-dark text-gray-100 min-h-screen p-4 md:p-8 font-sans">
+
+    <div id="app" class="max-w-6xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-5xl font-extrabold text-primary-teal tracking-tighter">Notiq</h1>
+            <p class="text-xl text-gray-400 mt-2">Full Presence. Superior Outcomes.</p>
+        </header>
+
+        <div id="info-card" class="bg-card-dark p-6 rounded-xl shadow-2xl border border-gray-700 mb-8 flex flex-col md:flex-row justify-between items-center transition-all duration-300">
+            <div id="status-display" class="mb-4 md:mb-0 text-lg font-semibold flex items-center">
+                <div id="status-dot" class="w-3 h-3 rounded-full bg-gray-500 mr-3 transition-colors duration-300"></div>
+                <span id="status-text">Ready to Start Meeting</span>
+            </div>
+            
+            <button id="main-button" 
+                    onclick="toggleMeeting()"
+                    class="w-full md:w-auto px-8 py-3 rounded-xl font-bold text-lg transition-all duration-300 transform hover:scale-[1.02] 
+                           bg-primary-teal text-bg-dark shadow-lg shadow-primary-teal/30 hover:shadow-primary-teal/50">
+                Start Meeting
+            </button>
+        </div>
+        
+        <div id="api-warning" class="bg-yellow-900/50 text-yellow-300 p-3 rounded-lg border border-yellow-800 mb-4 hidden" role="alert">
+            <p class="text-sm">⚠️ **Browser Warning:** Real-time speech recognition requires a modern browser (like Chrome or Edge) and may ask for microphone access. It is not currently supported on all platforms (like Safari or Firefox).</p>
+        </div>
+
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-1">
+                <h2 class="text-2xl font-bold mb-4 text-gray-200">Live Transcription</h2>
+                <div id="transcript-container" class="transcript-container bg-card-dark p-4 rounded-xl shadow-lg border border-gray-700 h-96 overflow-y-auto">
+                    <p id="transcript-placeholder" class="text-gray-500 text-sm italic">Press "Start Meeting" to begin listening and transcribing...</p>
+                    <div id="transcript-log"></div>
+                </div>
+            </div>
+
+            <div id="ai-output" class="lg:col-span-2 space-y-8 opacity-0 transition-opacity duration-500">
+                
+                <div class="bg-card-dark p-6 rounded-xl shadow-lg border border-primary-teal/50">
+                    <div class="flex items-center mb-3">
+                        <svg class="w-6 h-6 text-primary-teal mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944c-1.282 0-2.525.295-3.618.815M16 4h4a2 2 0 012 2v10a2 2 0 01-2 2h-4m-7-5v7h7m0 0l-4-4m4 4l-4-4"></path></svg>
+                        <h2 class="text-2xl font-bold text-gray-200">Key Decisions Summary</h2>
+                    </div>
+                    <p id="summary-content" class="text-gray-300 leading-relaxed italic">The AI analysis will appear here after the meeting ends.</p>
+                </div>
+
+                <div class="bg-card-dark p-6 rounded-xl shadow-lg border border-gray-700">
+                    <div class="flex items-center mb-3">
+                        <svg class="w-6 h-6 text-primary-teal mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <h2 class="text-2xl font-bold text-gray-200">Organized Action Items</h2>
+                    </div>
+                    <ul id="action-items-list" class="space-y-3">
+                        <li class="text-gray-400 italic">Actionable tasks will be extracted and formatted here.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const log = document.getElementById('transcript-log');
+        const placeholder = document.getElementById('transcript-placeholder');
+        const mainButton = document.getElementById('main-button');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const summaryContent = document.getElementById('summary-content');
+        const actionItemsList = document.getElementById('action-items-list');
+        const aiOutput = document.getElementById('ai-output');
+        const apiWarning = document.getElementById('api-warning');
+        
+        let isRecording = false;
+        let finalTranscript = ""; 
+        let currentInterim = ""; 
+
+        // --- Web Speech API Setup ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = true; 
+            recognition.interimResults = true; 
+            recognition.lang = 'en-US';
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalSegment = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalSegment += transcript;
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                
+                if (finalSegment) {
+                    const speakerLine = `Speaker X: ${finalSegment.trim()}`; 
+                    finalTranscript += speakerLine + '\n';
+                    
+                    const line = document.createElement('p');
+                    line.className = 'mb-2 text-sm transcript-line';
+                    line.innerHTML = `<span class="font-bold text-primary-teal">Speaker X:</span> ${finalSegment.trim()}`;
+                    log.appendChild(line);
+                    document.getElementById('transcript-container').scrollTop = document.getElementById('transcript-container').scrollHeight;
+                    
+                    currentInterim = "";
+                }
+
+                if (interimTranscript) {
+                    let interimEl = document.getElementById('interim-line');
+                    if (!interimEl) {
+                        interimEl = document.createElement('p');
+                        interimEl.id = 'interim-line';
+                        interimEl.className = 'mb-2 text-sm italic text-gray-500 transcript-line';
+                        log.appendChild(interimEl);
+                    }
+                    interimEl.innerHTML = `<span class="font-bold text-primary-teal">...:</span> ${interimTranscript.trim()}`;
+                    currentInterim = interimTranscript;
+                } else if (document.getElementById('interim-line')) {
+                    const interimEl = document.getElementById('interim-line');
+                    if(interimEl.textContent.trim() === "...:") { 
+                         interimEl.remove();
+                    }
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech Recognition Error:', event.error);
+                statusText.textContent = `Error: ${event.error}`;
+                statusDot.classList.remove('bg-red-500');
+                statusDot.classList.add('bg-red-700');
+                if (isRecording && (event.error === 'no-speech' || event.error === 'audio-capture')) {
+                    recognition.stop();
+                    recognition.start();
+                }
+            };
+            
+            recognition.onend = () => {
+                if (isRecording) {
+                    recognition.start();
+                }
+            };
+
+        } else {
+            apiWarning.classList.remove('hidden');
+            mainButton.disabled = true;
+            mainButton.textContent = 'Not Supported';
+            console.error('Web Speech API not supported in this browser.');
+        }
+
+
+        // --- Core Meeting Functions ---
+        
+        function toggleMeeting() {
+            if (isRecording) {
+                endMeeting();
+            } else {
+                startMeeting();
+            }
+        }
+
+        function startMeeting() {
+            if (!SpeechRecognition) return; 
+
+            isRecording = true;
+            finalTranscript = "";
+            
+            try {
+                recognition.start();
+            } catch (e) {
+                if(e.name !== 'InvalidStateError') { 
+                    console.error("Error starting recognition:", e);
+                    return; 
+                }
+            }
+            
+            // UI Updates
+            placeholder.classList.add('hidden');
+            log.innerHTML = '';
+            mainButton.textContent = 'End Meeting & Process';
+            mainButton.classList.remove('bg-primary-teal', 'shadow-primary-teal/30', 'bg-red-700');
+            mainButton.classList.add('bg-red-600', 'hover:bg-red-700', 'shadow-red-600/30');
+            statusDot.classList.remove('bg-gray-500', 'bg-green-500');
+            statusDot.classList.add('bg-red-500');
+            statusText.textContent = 'Recording Live Transcript';
+            aiOutput.classList.add('opacity-0');
+        }
+
+
+        function endMeeting() {
+            if (!isRecording) return;
+            isRecording = false;
+            recognition.stop(); 
+            
+            // UI Updates
+            mainButton.textContent = 'Processing...';
+            mainButton.disabled = true;
+            mainButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+            mainButton.classList.add('bg-gray-500', 'cursor-not-allowed');
+            statusDot.classList.remove('bg-red-500', 'bg-green-500');
+            statusDot.classList.add('bg-yellow-500');
+            statusText.textContent = 'AI Analyzing Results...';
+            
+            setTimeout(() => processMeetingLog(finalTranscript), 1000);
+        }
+
+        async function processMeetingLog(transcript) {
+            
+            // --- GENERATIVE AI INTEGRATION POINT ---
+            // In a real app, this is where you would call your server (which calls the Gemini API).
+            // This remains a client-side mock for display purposes.
+
+            const aiData = {
+                summary: transcript ? 
+                    `Analysis of **${transcript.split('\n').length - 1}** spoken lines complete. (In a real app, this analysis would be generated by Gemini based on the transcript.)` :
+                    "No audio was transcribed during this session. Please speak clearly next time.",
+                actions: transcript ? 
+                    ["[Gemini/Server]: Extract Action Item 1", "[Gemini/Server]: Extract Action Item 2", "Review the full transcript for more details."] :
+                    ["No actionable tasks found."]
+            };
+
+            // Update Results UI
+            summaryContent.innerHTML = aiData.summary;
+            actionItemsList.innerHTML = '';
+            
+            aiData.actions.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'flex items-start text-gray-300';
+                li.innerHTML = `<svg class="w-5 h-5 text-primary-teal flex-shrink-0 mt-1 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2m-9 0V3h4v2m-5 8H5"></path></svg>
+                                <span>${item}</span>`;
+                actionItemsList.appendChild(li);
+            });
+
+            // Final UI State
+            mainButton.textContent = 'Start New Meeting';
+            mainButton.disabled = false;
+            mainButton.classList.remove('bg-gray-500', 'cursor-not-allowed');
+            mainButton.classList.add('bg-primary-teal', 'hover:bg-primary-teal/90', 'shadow-primary-teal/30');
+            statusDot.classList.remove('bg-yellow-500', 'bg-red-500');
+            statusDot.classList.add('bg-green-500');
+            statusText.textContent = 'Analysis Complete!';
+            aiOutput.classList.remove('opacity-0');
+        }
+
+        // Initialize on load
+        window.onload = () => {
+             if (!SpeechRecognition) {
+                apiWarning.classList.remove('hidden');
+             }
+        };
+
+    </script>
+</body>
+</html>
